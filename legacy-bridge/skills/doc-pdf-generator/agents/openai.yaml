@@ -1,0 +1,4 @@
+interface:
+  display_name: "DOC/PDF Generator"
+  short_description: "Generate DOC and PDF deliverables"
+  default_prompt: "Use $doc-pdf-generator to create a DOC and PDF from provided content and save both files."

@@ -1,0 +1,4 @@
+interface:
+  display_name: "LLM Modernization Stages"
+  short_description: "Model-agnostic stage prompts for modernization workflows"
+  default_prompt: "Use the selected modernization stage guide to produce a structured output and next actions."
