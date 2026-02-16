@@ -1,0 +1,93 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: legacy-bridge-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: legacy_bridge
+      POSTGRES_USER: legacy
+      POSTGRES_PASSWORD: legacy
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U legacy -d legacy_bridge"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: legacy-bridge-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    container_name: legacy-bridge-minio
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio-data:/data
+
+  minio-init:
+    image: minio/mc:latest
+    container_name: legacy-bridge-minio-init
+    depends_on:
+      - minio
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        until mc alias set local http://minio:9000 minioadmin minioadmin; do
+          sleep 2
+        done
+        mc mb -p local/legacy-bridge-artifacts || true
+        mc anonymous set private local/legacy-bridge-artifacts || true
+    restart: "no"
+
+  storage-api:
+    build:
+      context: ../backend
+    container_name: legacy-bridge-storage-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      PORT: 8787
+      NODE_ENV: development
+      POSTGRES_URL: postgres://legacy:legacy@postgres:5432/legacy_bridge
+      REDIS_URL: redis://redis:6379
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin
+      MINIO_BUCKET: legacy-bridge-artifacts
+      MINIO_REGION: us-east-1
+      MINIO_FORCE_PATH_STYLE: "true"
+    ports:
+      - "8787:8787"
+
+volumes:
+  pg-data:
+  redis-data:
+  minio-data:
